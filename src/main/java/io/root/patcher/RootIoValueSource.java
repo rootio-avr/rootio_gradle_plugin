@@ -34,6 +34,8 @@ public abstract class RootIoValueSource implements ValueSource<String, RootIoVal
         Property<Integer> getMaxRetries();
         /** @return base delay in milliseconds for exponential backoff */
         Property<Long> getRetryBaseDelayMs();
+        /** @return build flavor ("fips" or empty) sent to the API */
+        Property<String> getFlavor();
         /** @return ignore entries as "group:artifact@version" strings sent to the API */
         ListProperty<String> getIgnore();
     }
@@ -45,16 +47,19 @@ public abstract class RootIoValueSource implements ValueSource<String, RootIoVal
         List<String> ignoreEntries = p.getIgnore().getOrElse(List.of());
         RootIoClient client = clientRef.updateAndGet(existing ->
             existing != null ? existing : new RootIoClient(p.getMaxRetries().get(), p.getRetryBaseDelayMs().get()));
+        String flavor = p.getFlavor().getOrElse("");
         return DepCache.lookup(
             p.getCoords().get(),
             ignoreEntries,
+            flavor,
             new File(p.getRootDirPath().get()),
             p.getTtlHours().get(),
             () -> client.query(
                 p.getCoords().get(),
                 ignoreEntries,
                 p.getApiUrl().get(),
-                p.getApiKey().getOrNull()
+                p.getApiKey().getOrNull(),
+                flavor
             )
         );
     }

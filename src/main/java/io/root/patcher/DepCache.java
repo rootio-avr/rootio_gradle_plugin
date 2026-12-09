@@ -38,7 +38,12 @@ public class DepCache {
      * @return patched GAV string, or null if no patch exists
      */
     public static String lookup(String coords, List<String> ignoreEntries, File rootDir, long ttlHours, Supplier<String> onMiss) {
-        File cacheFile = cacheFile(coords, ignoreEntries, rootDir);
+        return lookup(coords, ignoreEntries, "", rootDir, ttlHours, onMiss);
+    }
+
+    /** Same as above, keyed also by build flavor so plain and FIPS answers never mix. */
+    public static String lookup(String coords, List<String> ignoreEntries, String flavor, File rootDir, long ttlHours, Supplier<String> onMiss) {
+        File cacheFile = cacheFile(coords, ignoreEntries, flavor, rootDir);
 
         if (cacheFile.exists() && isWithinTtl(cacheFile, ttlHours)) {
             logger.debug("Using cached patch for {} from {}", coords, cacheFile);
@@ -58,7 +63,7 @@ public class DepCache {
         return ageMs < ttlHours * 3_600_000L;
     }
 
-    private static File cacheFile(String coords, List<String> ignoreEntries, File rootDir) {
+    static File cacheFile(String coords, List<String> ignoreEntries, String flavor, File rootDir) {
         File dir = new File(rootDir, CACHE_SUBDIR);
         //noinspection ResultOfMethodCallIgnored
         dir.mkdirs();
@@ -71,6 +76,10 @@ public class DepCache {
         // Distinguishes from cache entries written by plugin versions that predate this flag's
         // removal, whose unsuffixed key may hold an aliased coord under useAlias=true.
         cacheKey = cacheKey + "|noalias";
+        // Empty flavor adds nothing, so plain-build cache keys are unchanged.
+        if (flavor != null && !flavor.isEmpty()) {
+            cacheKey = cacheKey + "|flavor=" + flavor;
+        }
         return new File(dir, sha1(cacheKey) + ".json");
     }
 

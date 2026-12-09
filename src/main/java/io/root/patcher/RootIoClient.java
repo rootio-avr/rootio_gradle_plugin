@@ -56,6 +56,7 @@ public class RootIoClient {
     private static final String REQUEST_PACKAGE_NAME = "name";
     private static final String REQUEST_PACKAGE_VERSION = "version";
     private static final String REQUEST_IGNORE = "ignore";
+    private static final String REQUEST_FLAVOR = "flavor";
 
     private static final String RESPONSE_PATCHES = "patches";
     private static final String RESPONSE_PATCH = "patch";
@@ -71,6 +72,20 @@ public class RootIoClient {
      * @throws GradleException after all retries are exhausted, or immediately on 4xx
      */
     public String query(String coords, List<String> ignoreEntries, String apiUrl, String apiKey) {
+        return query(coords, ignoreEntries, apiUrl, apiKey, "");
+    }
+
+    /**
+     * Same as {@link #query(String, List, String, String)} with a build flavor ({@code "fips"} or empty).
+     *
+     * @param coords        Maven GAV string
+     * @param ignoreEntries ignore entries
+     * @param apiUrl        API base URL
+     * @param apiKey        API key
+     * @param flavor        {@code "fips"} to request FIPS builds; null or empty omits the field
+     * @return patched GAV string, or null if no patch
+     */
+    public String query(String coords, List<String> ignoreEntries, String apiUrl, String apiKey, String flavor) {
         String[] parts = coords.split(":", 3);
         if (parts.length != 3 || parts[0].isEmpty() || parts[1].isEmpty() || parts[2].isEmpty()) {
             logger.warn("Skipping malformed coords (expected group:artifact:version): {}", coords);
@@ -78,7 +93,7 @@ public class RootIoClient {
         }
 
         logger.debug("Querying Root.io API for {} at {}...", coords, apiUrl);
-        HttpRequest request = prepareHttpRequest(coords, ignoreEntries, apiUrl, apiKey);
+        HttpRequest request = prepareHttpRequest(coords, ignoreEntries, apiUrl, apiKey, flavor);
         Exception lastException = null;
 
         for (int attempt = 0; attempt <= maxRetries; attempt++) {
@@ -133,7 +148,7 @@ public class RootIoClient {
         }
     }
 
-    private static HttpRequest prepareHttpRequest(String coords, List<String> ignoreEntries, String apiUrl, String apiKey) {
+    private static HttpRequest prepareHttpRequest(String coords, List<String> ignoreEntries, String apiUrl, String apiKey, String flavor) {
         // Split "group:artifact:version" — last colon separates version
         int lastColon = coords.lastIndexOf(':');
         String groupArtifact = coords.substring(0, lastColon);
@@ -156,6 +171,9 @@ public class RootIoClient {
             if (!ignoreList.isEmpty()) {
                 bodyMap.put(REQUEST_IGNORE, ignoreList);
             }
+        }
+        if (flavor != null && !flavor.isEmpty()) {
+            bodyMap.put(REQUEST_FLAVOR, flavor);
         }
         String requestBody = JsonOutput.toJson(bodyMap);
         String endpoint = apiUrl.replaceAll("/$", "") + ENDPOINT_ANALYZE_MAVEN;

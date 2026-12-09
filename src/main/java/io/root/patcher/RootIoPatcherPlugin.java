@@ -31,6 +31,7 @@ public class RootIoPatcherPlugin implements Plugin<Project> {
         RootIoExtension extension = project.getExtensions().create("rootio", RootIoExtension.class);
         extension.getApiUrl().convention(envOrDefault("ROOTIO_API_URL", "https://api.root.io"));
         extension.getPkgUrl().convention(envOrDefault("ROOTIO_PKG_URL", "https://pkg.root.io/maven"));
+        extension.getFlavor().convention(project.provider(() -> resolveFlavor(project.findProperty("rootio.flavor"), System.getenv("ROOTIO_FLAVOR"))));
         extension.getTtlHours().convention(24L);
         extension.getMaxRetries().convention(3);
         extension.getRetryBaseDelayMs().convention(1000L);
@@ -135,6 +136,7 @@ public class RootIoPatcherPlugin implements Plugin<Project> {
             spec.getParameters().getApiUrl().set(ext.getApiUrl());
             spec.getParameters().getApiKey().set(ext.getApiKey());
             spec.getParameters().getRootDirPath().set(project.getRootDir().getAbsolutePath());
+            spec.getParameters().getFlavor().set(ext.getFlavor().map(RootIoPatcherPlugin::normalizeFlavor));
             spec.getParameters().getTtlHours().set(ext.getTtlHours());
             spec.getParameters().getMaxRetries().set(ext.getMaxRetries());
             spec.getParameters().getRetryBaseDelayMs().set(ext.getRetryBaseDelayMs());
@@ -213,6 +215,23 @@ public class RootIoPatcherPlugin implements Plugin<Project> {
             }
         }
         return entries;
+    }
+
+    // Precedence: rootio { flavor } > -Prootio.flavor (or gradle.properties) > env ROOTIO_FLAVOR > "" (regular builds).
+    static String resolveFlavor(Object prop, String env) {
+        if (prop != null && !prop.toString().trim().isEmpty()) {
+            return normalizeFlavor(prop.toString());
+        }
+        return normalizeFlavor(env);
+    }
+
+    // Only "" and "fips" are valid (same as rootio_patcher --flavor); anything else fails the build rather than silently going plain.
+    static String normalizeFlavor(String raw) {
+        String f = raw == null ? "" : raw.trim().toLowerCase(java.util.Locale.ROOT);
+        if (!f.isEmpty() && !f.equals("fips")) {
+            throw new org.gradle.api.GradleException("Invalid rootio flavor '" + raw + "': expected 'fips' or empty");
+        }
+        return f;
     }
 
     private static String envOrDefault(String name, String defaultValue) {
