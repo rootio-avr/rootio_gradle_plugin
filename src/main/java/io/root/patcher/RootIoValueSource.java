@@ -47,7 +47,7 @@ public abstract class RootIoValueSource implements ValueSource<String, RootIoVal
         List<String> ignoreEntries = p.getIgnore().getOrElse(List.of());
         RootIoClient client = clientRef.updateAndGet(existing ->
             existing != null ? existing : new RootIoClient(p.getMaxRetries().get(), p.getRetryBaseDelayMs().get()));
-        String flavor = p.getFlavor().getOrElse("");
+        String flavor = RootIoPatcherPlugin.normalizeFlavor(p.getFlavor().getOrElse(""));
         return DepCache.lookup(
             p.getCoords().get(),
             ignoreEntries,

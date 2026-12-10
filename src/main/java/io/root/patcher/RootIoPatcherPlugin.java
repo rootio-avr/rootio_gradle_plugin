@@ -31,7 +31,8 @@ public class RootIoPatcherPlugin implements Plugin<Project> {
         RootIoExtension extension = project.getExtensions().create("rootio", RootIoExtension.class);
         extension.getApiUrl().convention(envOrDefault("ROOTIO_API_URL", "https://api.root.io"));
         extension.getPkgUrl().convention(envOrDefault("ROOTIO_PKG_URL", "https://pkg.root.io/maven"));
-        extension.getFlavor().convention(project.provider(() -> resolveFlavor(project.findProperty("rootio.flavor"), System.getenv("ROOTIO_FLAVOR"))));
+        extension.getFlavor().convention(project.getProviders().gradleProperty("rootio.flavor").orElse("")
+            .zip(project.getProviders().environmentVariable("ROOTIO_FLAVOR").orElse(""), RootIoPatcherPlugin::resolveFlavor));
         extension.getTtlHours().convention(24L);
         extension.getMaxRetries().convention(3);
         extension.getRetryBaseDelayMs().convention(1000L);
@@ -136,7 +137,7 @@ public class RootIoPatcherPlugin implements Plugin<Project> {
             spec.getParameters().getApiUrl().set(ext.getApiUrl());
             spec.getParameters().getApiKey().set(ext.getApiKey());
             spec.getParameters().getRootDirPath().set(project.getRootDir().getAbsolutePath());
-            spec.getParameters().getFlavor().set(ext.getFlavor().map(RootIoPatcherPlugin::normalizeFlavor));
+            spec.getParameters().getFlavor().set(ext.getFlavor());
             spec.getParameters().getTtlHours().set(ext.getTtlHours());
             spec.getParameters().getMaxRetries().set(ext.getMaxRetries());
             spec.getParameters().getRetryBaseDelayMs().set(ext.getRetryBaseDelayMs());
