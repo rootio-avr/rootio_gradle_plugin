@@ -34,8 +34,8 @@ public class RootIoPatcherPlugin implements Plugin<Project> {
         extension.getPkgUrl().convention(envOrDefault("ROOTIO_PKG_URL", "https://pkg.root.io/maven"));
         // Precedence: rootio { flavor } > -Prootio.flavor (or gradle.properties) > env ROOTIO_FLAVOR > "" (regular builds).
         // A present-but-empty property is authoritative (plain), so it can override a global ROOTIO_FLAVOR=fips.
-        extension.getFlavor().convention(project.getProviders().gradleProperty("rootio.flavor").map(RootIoPatcherPlugin::normalizeFlavor)
-            .orElse(project.getProviders().environmentVariable("ROOTIO_FLAVOR").map(RootIoPatcherPlugin::normalizeFlavor))
+        extension.getFlavor().convention(project.getProviders().gradleProperty("rootio.flavor")
+            .orElse(project.getProviders().environmentVariable("ROOTIO_FLAVOR"))
             .orElse(""));
         extension.getTtlHours().convention(24L);
         extension.getMaxRetries().convention(3);
@@ -46,7 +46,13 @@ public class RootIoPatcherPlugin implements Plugin<Project> {
         apiKeyResolver.resolve(project.getRootDir()).ifPresent(key -> extension.getApiKey().convention(key));
 
         // Validate the flavor at configuration time so a bad value fails even with no resolvable deps.
-        project.afterEvaluate(p -> normalizeFlavor(extension.getFlavor().get()));
+        // Only "" and "fips" are valid (same as rootio_patcher --flavor); anything else fails the build rather than silently going plain.
+        project.afterEvaluate(p -> {
+            String f = extension.getFlavor().get();
+            if (!f.isEmpty() && !f.equals("fips")) {
+                throw new GradleException("Invalid rootio flavor '" + f + "': expected 'fips' or empty");
+            }
+        });
         project.afterEvaluate(p -> registerRootMavenRepo(p, extension));
 
         // Capability injection — relevant only if a component with an io.root.* group ever
@@ -222,15 +228,6 @@ public class RootIoPatcherPlugin implements Plugin<Project> {
             }
         }
         return entries;
-    }
-
-    // Only "" and "fips" are valid (same as rootio_patcher --flavor); anything else fails the build rather than silently going plain.
-    static String normalizeFlavor(String raw) {
-        String f = raw == null ? "" : raw;
-        if (!f.isEmpty() && !f.equals("fips")) {
-            throw new GradleException("Invalid rootio flavor '" + raw + "': expected 'fips' or empty");
-        }
-        return f;
     }
 
     private static String envOrDefault(String name, String defaultValue) {

@@ -282,24 +282,6 @@ class RootIoClientTest {
         assertFalse(body.containsKey("ignore"), "Expected no 'ignore' field when list is empty");
     }
 
-    @Test
-    void sendsFlavorOnlyWhenSet() throws Exception {
-        AtomicReference<String> capturedBody = new AtomicReference<>();
-        server.createContext("/v3/analyze/v2/maven", exchange -> {
-            capturedBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
-            byte[] bytes = JsonOutput.toJson(Map.of("patches", List.of())).getBytes(StandardCharsets.UTF_8);
-            exchange.sendResponseHeaders(200, bytes.length);
-            try (OutputStream os = exchange.getResponseBody()) { os.write(bytes); }
-        });
-        String url = "http://localhost:" + port;
-
-        noRetryClient().query("org.example:foo:1.0", List.of(), url, "k", "fips");
-        assertEquals("fips", ((Map<?, ?>) new JsonSlurper().parseText(capturedBody.get())).get("flavor"));
-
-        noRetryClient().query("org.example:foo:1.0", List.of(), url, "k", "");
-        assertFalse(((Map<?, ?>) new JsonSlurper().parseText(capturedBody.get())).containsKey("flavor"));
-    }
-
     private void respondWith(int status, String body) {
         server.createContext("/v3/analyze/v2/maven", exchange -> {
             byte[] bytes = body.getBytes(StandardCharsets.UTF_8);

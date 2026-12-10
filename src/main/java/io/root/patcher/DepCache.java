@@ -63,7 +63,7 @@ public class DepCache {
         return ageMs < ttlHours * 3_600_000L;
     }
 
-    static File cacheFile(String coords, List<String> ignoreEntries, String flavor, File rootDir) {
+    private static File cacheFile(String coords, List<String> ignoreEntries, String flavor, File rootDir) {
         File dir = new File(rootDir, CACHE_SUBDIR);
         //noinspection ResultOfMethodCallIgnored
         dir.mkdirs();
