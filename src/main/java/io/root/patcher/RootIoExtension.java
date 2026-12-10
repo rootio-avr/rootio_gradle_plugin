@@ -18,6 +18,14 @@ public abstract class RootIoExtension {
     public abstract Property<String> getApiUrl();
 
     /**
+     * Build flavor requested from the API: {@code "fips"} asks for FIPS builds ({@code -aikido.fips.N}); the API
+     * falls back to the regular Root build, then upstream. Empty (default) = regular builds only.
+     * Also settable via {@code -Prootio.flavor=fips} or env {@code ROOTIO_FLAVOR}.
+     * @return the property
+     */
+    public abstract Property<String> getFlavor();
+
+    /**
      * Cache TTL in hours. Default: 24. Set to 0 for no caching.
      * @return the property
      */

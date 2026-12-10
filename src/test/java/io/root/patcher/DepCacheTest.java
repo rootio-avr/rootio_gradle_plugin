@@ -107,4 +107,14 @@ class DepCacheTest {
 
         assertEquals(1, callCount.get(), "Expected cache hit on second call with same ignore list");
     }
+
+    @Test
+    void flavorsNeverShareCacheEntries() {
+        DepCache.lookup("org.example:f:1.0", List.of(), "fips", tempDir, 24, () -> "org.example:f:1.0-aikido.fips.1");
+        String plain = DepCache.lookup("org.example:f:1.0", List.of(), "", tempDir, 24, () -> "org.example:f:1.0-aikido.2");
+        String fips = DepCache.lookup("org.example:f:1.0", List.of(), "fips", tempDir, 24, () -> "should-not-be-called");
+
+        assertEquals("org.example:f:1.0-aikido.2", plain);
+        assertEquals("org.example:f:1.0-aikido.fips.1", fips);
+    }
 }

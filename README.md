@@ -260,6 +260,7 @@ All settings are optional beyond the API key. Configure them inside the `rootio 
 | `pkgUrl`           | `https://pkg.root.io/maven`  | Maven repository URL from which patched artifacts are resolved. Override this when routing through a proxy (see below).        |
 | `pkgUsername`      | —                            | Username for the pkg Maven repository. When set together with `pkgPassword`, these take precedence over `apiKey` for repository authentication. |
 | `pkgPassword`      | —                            | Password for the pkg Maven repository. When set together with `pkgUsername`, these take precedence over `apiKey` for repository authentication. |
+| `flavor`           | `""` (regular)               | `fips` requests FIPS builds (falls back to the regular Root build, then upstream); empty never returns FIPS. Precedence: `rootio { flavor }` > `-Prootio.flavor` (empty forces regular) > env `ROOTIO_FLAVOR`. Case-sensitive; any other value fails the build. |
 | `ttlHours`         | `24`                         | Hours to cache API responses locally. Set to `0` to disable caching.                                                           |
 | `maxRetries`       | `3`                          | Max retry attempts on transient failures (5xx, network errors). Set to `0` to disable retries.                                 |
 | `retryBaseDelayMs` | `1000`                       | Base delay in milliseconds for exponential backoff between retries. Delay doubles on each attempt (1000ms, 2000ms, 4000ms, …). |
