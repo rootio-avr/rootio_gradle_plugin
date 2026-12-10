@@ -363,6 +363,114 @@ class RootIoPatcherPluginFunctionalTest {
             "Expected Root.io's patch to win despite being declared first:\n" + result.getOutput());
     }
 
+    // --- flavor wiring (extension / -P / env) end to end ---
+
+    private final List<String> requestBodies = new CopyOnWriteArrayList<>();
+
+    private BuildResult runFlavor(String gradleVersion, String rootioEnv, boolean configCache, String... extraArgs) {
+        Map<String, String> env = env();
+        env.remove("ROOTIO_FLAVOR");
+        if (rootioEnv != null) env.put("ROOTIO_FLAVOR", rootioEnv);
+        List<String> args = new java.util.ArrayList<>();
+        if (configCache) args.add("--configuration-cache");
+        args.addAll(List.of("dependencies", "--configuration", "compileClasspath"));
+        args.addAll(Arrays.asList(extraArgs));
+        return GradleRunner.create()
+            .withProjectDir(projectDir)
+            .withPluginClasspath()
+            .withGradleVersion(gradleVersion)
+            .withEnvironment(env)
+            .withArguments(args)
+            .build();
+    }
+
+    private void setupFlavorProject(String rootioExtra) throws IOException {
+        server.createContext("/v3/analyze/v2/maven", exchange -> {
+            requestBodies.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            byte[] bytes = emptyPatchResponseJson().getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(bytes);
+            }
+        });
+        writeProjectFiles();
+        File build = new File(projectDir, "build.gradle.kts");
+        Files.writeString(build.toPath(), Files.readString(build.toPath()).replace("rootio {\n", "rootio {\n" + rootioExtra));
+    }
+
+    private void assertLastFlavor(String expected) {
+        assertFalse(requestBodies.isEmpty(), "Expected the API to be called");
+        String body = requestBodies.get(requestBodies.size() - 1);
+        if (expected == null) {
+            assertFalse(body.contains("\"flavor\""), "Expected no flavor field: " + body);
+        } else {
+            assertTrue(body.contains("\"flavor\":\"" + expected + "\""), "Expected flavor " + expected + ": " + body);
+        }
+    }
+
+    @ParameterizedTest(name = "Gradle {0}")
+    @MethodSource("gradleVersions")
+    void explicitEmptyExtensionFlavorBeatsEnv(String gradleVersion) throws IOException {
+        setupFlavorProject("    flavor.set(\"\")\n");
+        runFlavor(gradleVersion, "fips", false);
+        assertLastFlavor(null);
+    }
+
+    @ParameterizedTest(name = "Gradle {0}")
+    @MethodSource("gradleVersions")
+    void envFlavorUsedWhenNothingElseSet(String gradleVersion) throws IOException {
+        setupFlavorProject("");
+        runFlavor(gradleVersion, "fips", false);
+        assertLastFlavor("fips");
+    }
+
+    @ParameterizedTest(name = "Gradle {0}")
+    @MethodSource("gradleVersions")
+    void gradlePropertyBeatsEnvAndEmptyPropertyForcesPlain(String gradleVersion) throws IOException {
+        setupFlavorProject("");
+        runFlavor(gradleVersion, "", false, "-Prootio.flavor=fips");
+        assertLastFlavor("fips");
+
+        requestBodies.clear();
+        runFlavor(gradleVersion, "fips", false, "-Prootio.flavor=");
+        assertLastFlavor(null);
+    }
+
+    @ParameterizedTest(name = "Gradle {0}")
+    @MethodSource("gradleVersions")
+    void extensionFlavorBeatsGradleProperty(String gradleVersion) throws IOException {
+        setupFlavorProject("    flavor.set(\"fips\")\n");
+        runFlavor(gradleVersion, null, false, "-Prootio.flavor=");
+        assertLastFlavor("fips");
+    }
+
+    @ParameterizedTest(name = "Gradle {0}")
+    @MethodSource("gradleVersions")
+    void invalidFlavorFailsBuild(String gradleVersion) throws IOException {
+        setupFlavorProject("");
+        Map<String, String> env = env();
+        env.put("ROOTIO_FLAVOR", "FIPS");
+        BuildResult result = GradleRunner.create()
+            .withProjectDir(projectDir).withPluginClasspath().withGradleVersion(gradleVersion)
+            .withEnvironment(env).withArguments("tasks").buildAndFail();
+        assertTrue(result.getOutput().contains("Invalid rootio flavor"), result.getOutput());
+    }
+
+    @ParameterizedTest(name = "Gradle {0}")
+    @MethodSource("gradleVersions")
+    void changingEnvFlavorInvalidatesConfigurationCache(String gradleVersion) throws IOException {
+        setupFlavorProject("");
+        runFlavor(gradleVersion, "fips", true);
+        assertLastFlavor("fips");
+
+        requestBodies.clear();
+        BuildResult second = runFlavor(gradleVersion, null, true);
+        assertFalse(second.getOutput().contains("Configuration cache entry reused")
+                || second.getOutput().contains("Reusing configuration cache"),
+            "Changed ROOTIO_FLAVOR must not reuse the cache entry:\n" + second.getOutput());
+        assertLastFlavor(null);
+    }
+
     // --- Helpers ---
 
     private static final String BUILD_SCRIPT_TEMPLATE =

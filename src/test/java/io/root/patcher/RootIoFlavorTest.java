@@ -8,20 +8,16 @@ import static org.junit.jupiter.api.Assertions.*;
 class RootIoFlavorTest {
 
     @Test
-    void defaultsToPlain() {
-        assertEquals("", RootIoPatcherPlugin.resolveFlavor(null, null));
-        assertEquals("", RootIoPatcherPlugin.resolveFlavor("", ""));
+    void acceptsEmptyAndFips() {
+        assertEquals("", RootIoPatcherPlugin.normalizeFlavor(null));
+        assertEquals("", RootIoPatcherPlugin.normalizeFlavor(""));
+        assertEquals("fips", RootIoPatcherPlugin.normalizeFlavor("fips"));
     }
 
     @Test
-    void gradlePropertyBeatsEnv() {
-        assertEquals("fips", RootIoPatcherPlugin.resolveFlavor("fips", null));
-        assertEquals("fips", RootIoPatcherPlugin.resolveFlavor(null, "FIPS"));
-        assertEquals("fips", RootIoPatcherPlugin.resolveFlavor(" fips ", "bogus"));
-    }
-
-    @Test
-    void rejectsUnknownFlavor() {
-        assertThrows(GradleException.class, () -> RootIoPatcherPlugin.normalizeFlavor("fedramp"));
+    void rejectsAnythingElseCaseSensitive() {
+        for (String bad : new String[] {"fedramp", "FIPS", " fips "}) {
+            assertThrows(GradleException.class, () -> RootIoPatcherPlugin.normalizeFlavor(bad), bad);
+        }
     }
 }

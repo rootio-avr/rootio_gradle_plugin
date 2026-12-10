@@ -1,6 +1,7 @@
 package io.root.patcher;
 
 import org.gradle.api.Action;
+import org.gradle.api.GradleException;
 import org.gradle.api.Plugin;
 import org.gradle.api.Project;
 import org.gradle.api.artifacts.CapabilityResolutionDetails;
@@ -31,8 +32,11 @@ public class RootIoPatcherPlugin implements Plugin<Project> {
         RootIoExtension extension = project.getExtensions().create("rootio", RootIoExtension.class);
         extension.getApiUrl().convention(envOrDefault("ROOTIO_API_URL", "https://api.root.io"));
         extension.getPkgUrl().convention(envOrDefault("ROOTIO_PKG_URL", "https://pkg.root.io/maven"));
-        extension.getFlavor().convention(project.getProviders().gradleProperty("rootio.flavor").orElse("")
-            .zip(project.getProviders().environmentVariable("ROOTIO_FLAVOR").orElse(""), RootIoPatcherPlugin::resolveFlavor));
+        // Precedence: rootio { flavor } > -Prootio.flavor (or gradle.properties) > env ROOTIO_FLAVOR > "" (regular builds).
+        // A present-but-empty property is authoritative (plain), so it can override a global ROOTIO_FLAVOR=fips.
+        extension.getFlavor().convention(project.getProviders().gradleProperty("rootio.flavor").map(RootIoPatcherPlugin::normalizeFlavor)
+            .orElse(project.getProviders().environmentVariable("ROOTIO_FLAVOR").map(RootIoPatcherPlugin::normalizeFlavor))
+            .orElse(""));
         extension.getTtlHours().convention(24L);
         extension.getMaxRetries().convention(3);
         extension.getRetryBaseDelayMs().convention(1000L);
@@ -41,6 +45,8 @@ public class RootIoPatcherPlugin implements Plugin<Project> {
         // it will throw an exception if not set later on in afterEvaluate
         apiKeyResolver.resolve(project.getRootDir()).ifPresent(key -> extension.getApiKey().convention(key));
 
+        // Validate the flavor at configuration time so a bad value fails even with no resolvable deps.
+        project.afterEvaluate(p -> normalizeFlavor(extension.getFlavor().get()));
         project.afterEvaluate(p -> registerRootMavenRepo(p, extension));
 
         // Capability injection — relevant only if a component with an io.root.* group ever
@@ -218,19 +224,11 @@ public class RootIoPatcherPlugin implements Plugin<Project> {
         return entries;
     }
 
-    // Precedence: rootio { flavor } > -Prootio.flavor (or gradle.properties) > env ROOTIO_FLAVOR > "" (regular builds).
-    static String resolveFlavor(Object prop, String env) {
-        if (prop != null && !prop.toString().trim().isEmpty()) {
-            return normalizeFlavor(prop.toString());
-        }
-        return normalizeFlavor(env);
-    }
-
     // Only "" and "fips" are valid (same as rootio_patcher --flavor); anything else fails the build rather than silently going plain.
     static String normalizeFlavor(String raw) {
-        String f = raw == null ? "" : raw.trim().toLowerCase(java.util.Locale.ROOT);
+        String f = raw == null ? "" : raw;
         if (!f.isEmpty() && !f.equals("fips")) {
-            throw new org.gradle.api.GradleException("Invalid rootio flavor '" + raw + "': expected 'fips' or empty");
+            throw new GradleException("Invalid rootio flavor '" + raw + "': expected 'fips' or empty");
         }
         return f;
     }
