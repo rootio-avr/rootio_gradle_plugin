@@ -11,7 +11,9 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    name: Publish to CodeArtifact
+    name: Publish Gradle plugin
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
     steps:
       - uses: actions/checkout@v4
 
@@ -30,26 +32,30 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ secrets.AWS_REGION }}
 
-      - name: Get auth token
-        run: |
-          echo "ARTIFACTORY_PASSWORD=$(aws codeartifact get-authorization-token \
-            --domain root \
-            --domain-owner ${{ secrets.AWS_ACCOUNT_ID }} \
-            --region ${{ secrets.AWS_REGION }} \
-            --query authorizationToken --output text)" >> "$GITHUB_ENV"
-
       - name: Publish to CodeArtifact
         env:
           ARTIFACTORY_URL: https://root-${{ secrets.AWS_ACCOUNT_ID }}.d.codeartifact.${{ secrets.AWS_REGION }}.amazonaws.com/maven/gradle-plugins/
           ARTIFACTORY_USER: aws
         run: |
-          VERSION="${{ github.event.release.tag_name }}"
-          ./gradlew publish -PpluginVersion="${VERSION#v}"
+          ARTIFACTORY_PASSWORD=$(aws codeartifact get-authorization-token \
+            --domain root --domain-owner ${{ secrets.AWS_ACCOUNT_ID }} \
+            --query authorizationToken --output text)
+          echo "::add-mask::$ARTIFACTORY_PASSWORD"
+          export ARTIFACTORY_PASSWORD
+          ./gradlew publish -PpluginVersion="${RELEASE_TAG#v}"
 
       - name: Publish to Gradle Plugin Portal
         env:
           GRADLE_PUBLISH_KEY: ${{ secrets.GRADLE_PUBLISH_KEY }}
           GRADLE_PUBLISH_SECRET: ${{ secrets.GRADLE_PUBLISH_SECRET }}
         run: |
-          VERSION="${{ github.event.release.tag_name }}"
-          ./gradlew publishPlugins -PpluginVersion="${VERSION#v}"
+          ./gradlew publishPlugins -PpluginVersion="${RELEASE_TAG#v}"
+
+      - name: Publish to Aikifactory
+        env:
+          ARTIFACTORY_URL: https://privreg.us.root.io/repo_00000000000000000mavenr00t/
+          ARTIFACTORY_USER: token
+          ARTIFACTORY_PASSWORD: ${{ secrets.AIKIFACTORY_MAVEN_PUSH_TOKEN }}
+        run: |
+          : "${ARTIFACTORY_PASSWORD:?Missing AIKIFACTORY_MAVEN_PUSH_TOKEN}"
+          ./gradlew publish -PpluginVersion="${RELEASE_TAG#v}"
